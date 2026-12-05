@@ -1,0 +1,74 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Pomodoro Timer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* one centred column: modes, dial, controls, session dots, settings */
+:root{color-scheme:dark;--bg:#12141c;--panel:#1b1e2a;--line:#2b2f40;--fg:#eceef6;--mut:#979db3;--focus:#ff6b5e;--short:#4fd1a5;--long:#6aa8ff;--acc:var(--focus)}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+main{max-width:420px;margin:0 auto;padding-block:32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;align-items:center;gap:22px}
+h1{font-size:1.1rem;margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 18px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.modes button[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.dial{position:relative;width:min(300px,100%);aspect-ratio:1}
+svg{width:100%;transform:rotate(-90deg)}
+circle{fill:none;stroke-width:5}
+.center{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+#time{font-size:4rem;font-weight:300;font-variant-numeric:tabular-nums}
+#status,.mut,label{color:var(--mut)}
+#start{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700;min-width:130px}
+.set{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:100%}
+label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;text-align:center}
+input[type=number]{width:100%;box-sizing:border-box;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+</style>
+<main>
+<h1>Pomodoro Timer</h1>
+<div class="row modes">
+<button data-m="focus">Focus</button><button data-m="short">Short break</button><button data-m="long">Long break</button>
+</div>
+<div class="dial">
+<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" stroke="var(--line)"/><circle id="ring" cx="50" cy="50" r="46" stroke="var(--acc)" pathLength="100" stroke-dasharray="100" stroke-linecap="round"/></svg>
+<div class="center"><div id="time" role="timer">25:00</div><div id="status" aria-live="polite"></div></div>
+</div>
+<div class="row"><button id="start">Start</button><button id="reset">Reset</button><button id="skip">Skip</button></div>
+<div class="mut" id="count"></div>
+<div class="set">
+<label>Focus (min)<input id="focus" type="number" min="1" max="180" value="25"></label>
+<label>Short (min)<input id="short" type="number" min="1" max="180" value="5"></label>
+<label>Long (min)<input id="long" type="number" min="1" max="180" value="15"></label>
+</div>
+<div class="row"><button id="test">Test sound</button><button id="mute" aria-pressed="false">Sound on</button></div>
+<div class="mut">Keep this tab open so the chime can play.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const names={focus:"Focus",short:"Short break",long:"Long break"};
+let mode="focus",left,total,endAt=null,done=0,muted=false,ctx;
+function audio(){const A=window.AudioContext||window.webkitAudioContext;if(!A)return;ctx=ctx||new A();if(ctx.state!=="running")ctx.resume();}
+function chime(){if(!ctx)return;[0,.9,1.8].forEach(r=>[659,831,988].forEach((f,i)=>{const t=ctx.currentTime+r+i*.18,o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.3,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.65);}));}
+function mins(m){const el=$(m),v=Math.min(180,Math.max(1,Math.round(+el.value)||+el.defaultValue));el.value=v;return v*60;}
+function draw(){const s=Math.ceil(left),t=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+$("time").textContent=t;$("ring").style.strokeDashoffset=100*(1-left/total);document.title=endAt?t+" · "+names[mode]:"Pomodoro Timer";
+$("start").textContent=endAt?"Pause":left<total?"Resume":"Start";$("count").textContent="Focus sessions completed: "+done;}
+function setMode(m,msg){mode=m;endAt=null;total=left=mins(m);
+document.documentElement.style.setProperty("--acc",`var(--${m})`);
+document.querySelectorAll("[data-m]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===m));
+$("status").textContent=msg||"Ready";draw();}
+function next(count){if(mode!=="focus")return"focus";if(count)done++;return done&&done%4===0?"long":"short";}
+function tick(){if(!endAt)return;left=Math.max(0,(endAt-Date.now())/1000);
+if(left===0){if(!muted)chime();const was=names[mode];setMode(next(true),was+" finished");}else draw();}
+$("start").onclick=()=>{audio();if(endAt){tick();if(!endAt)return;endAt=null;$("status").textContent="Paused";}else{endAt=Date.now()+left*1000;$("status").textContent=names[mode];}draw();};
+$("reset").onclick=()=>setMode(mode);
+$("skip").onclick=()=>setMode(next(false));
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+["focus","short","long"].forEach(m=>{try{const v=localStorage.getItem("pomo-"+m);if(v)$(m).value=v;}catch(e){}
+$(m).onchange=()=>{mins(m);try{localStorage.setItem("pomo-"+m,$(m).value);}catch(e){}if(mode===m)setMode(m);};});
+$("test").onclick=()=>{audio();chime();};
+$("mute").onclick=e=>{muted=!muted;e.target.textContent=muted?"Sound off":"Sound on";e.target.setAttribute("aria-pressed",muted);};
+setInterval(tick,250);document.addEventListener("visibilitychange",tick);
+setMode("focus");
+</script>
+
+</body></html>
